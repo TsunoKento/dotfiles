@@ -1,7 +1,7 @@
 ---
 name: implement
 description: >
-  Implement a GitHub Issue using strict TDD (Red → Green per behavior).
+  Implement a GitHub Issue using strict TDD (Red → Green → Refactor per behavior).
   Run this after /issue has created the issue and worktree. Use when the user says
   "implement issue N", "start implementation", "/implement N", or similar.
   Must be run from inside the worktree directory for the issue.
@@ -20,6 +20,7 @@ Implement a GitHub Issue one behavior at a time using strict TDD.
 - Write a failing test first — do NOT write any implementation yet
 - After adding a test, run it and confirm it fails (Red)
 - Write only the minimum implementation to make the test pass (Green)
+- Improve the structure without changing behavior, keeping all tests green (Refactor)
 - Do NOT anticipate or implement the next requirement
 - Keep each change as small as possible
 
@@ -97,38 +98,45 @@ Run the test again and confirm it passes:
 
 Show the result.
 
-#### Pause — Wait for user review
+#### Refactor — Improve structure
 
-After Green passes, **stop and wait for explicit user approval** before
-starting the next behavior. Do NOT proceed automatically.
+With all tests green, clean up the code you just wrote (implementation and
+test) without changing behavior: remove duplication, improve names, simplify
+structure.
 
-Show a brief summary so the user can review the cycle:
+- Do NOT add new behavior or change what the tests verify.
+- Do NOT weaken, skip, or delete tests to keep them passing.
+- If there is nothing worth refactoring, say so and move on.
 
-```
-✅ サイクル {N} 完了: {behavior}
+Run the full test suite and confirm everything still passes:
 
-変更ファイル:
-- {test file path}
-- {implementation file path}
-
-テスト結果: {pass count} passed
-
-次の振る舞い: {next behavior}
-
-このまま次のサイクルに進んでよいか確認してください。修正・質問があればどうぞ。
+```bash
+{project's test command}
 ```
 
-Then wait. Only continue to the next **Red** when the user explicitly
-approves (e.g. "OK", "進めて", "次へ"). If the user asks questions or
-requests changes, address them first and re-show the pause prompt before
-continuing.
+Show the result. If a test fails, fix or revert the refactoring until the
+suite is green again — never change test expectations to make it pass.
+
+Then continue directly to the next behavior's **Red**. Do NOT stop for user
+approval between cycles.
 
 ### 5. Completion
 
-After all behaviors are implemented and all tests pass:
+After all behaviors are implemented and all tests pass, show a summary:
 
 ```
-全ての振る舞いを TDD で実装しました。
+全ての振る舞いを TDD（Red → Green → Refactor）で実装しました。
+
+1. {behavior 1}
+2. {behavior 2}
+...
+
+変更ファイル:
+- {file path}
+...
+
+テスト結果: {pass count} passed
+
 `/review {number}` でレビューと検証を行ってください。
 ```
 
