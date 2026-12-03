@@ -33,7 +33,7 @@ ensure_dir() {
 	local dir="$1"
 	if [ ! -d "$dir" ]; then
 		echo "$dir が見つかりませんでしたので新規作成します"
-		mkdir "$dir"
+		mkdir -p "$dir"
 	fi
 }
 
