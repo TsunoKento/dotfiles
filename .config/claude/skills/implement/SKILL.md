@@ -6,6 +6,7 @@ description: >
   "implement issue N", "start implementation", "/implement N", or similar.
   Must be run from inside the worktree directory for the issue.
   Use /review afterwards to review and verify.
+effort: medium
 ---
 
 # Implementation Skill (TDD)
