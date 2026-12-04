@@ -20,7 +20,7 @@ cd ~/dotfiles
 - `./uninstall.sh`: リンクを外す (退避したファイルは戻さない)
 - `./test/verify.sh`: セットアップできたかを確かめる
 
-CI でも macOS ランナーで `bootstrap.sh` → `test/verify.sh` を実行している (push / PR と毎週)。
+CI でも macOS ランナーで `bootstrap.sh` → `test/verify.sh` を実行している (main への push と PR、手動実行)。
 
 ## 入れているもの
 
