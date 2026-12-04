@@ -5,7 +5,9 @@ set -euo pipefail
 # 設定
 # =============================================================================
 DOTFILES_DIR="$(cd "$(dirname "$0")" && pwd)"
-BACKUP_DIR="$HOME/.dotbackup"
+# ~/.dotbackup 直下に置かないのは、前回のバックアップと同じ名前だと
+# ファイルは黙って上書きされ、ディレクトリは mv が失敗して途中で止まるため
+BACKUP_DIR="$HOME/.dotbackup/$(date +%Y%m%d-%H%M%S)"
 CONFIG_DIR="$HOME/.config"
 
 # =============================================================================
@@ -22,7 +24,10 @@ link_file() {
 
 	# もしすでにファイルがあったらバックアップフォルダに移動
 	if [[ -e "$dst" ]]; then
-		mv "$dst" "$BACKUP_DIR"
+		local backup="${BACKUP_DIR}/${dst#$HOME/}"
+		mkdir -p "$(dirname "$backup")"
+		mv "$dst" "$backup"
+		echo "Backed up: $dst -> $backup"
 	fi
 
 	ln -sfn "$src" "$dst"
@@ -33,15 +38,13 @@ ensure_dir() {
 	local dir="$1"
 	if [ ! -d "$dir" ]; then
 		echo "$dir が見つかりませんでしたので新規作成します"
-		mkdir "$dir"
+		mkdir -p "$dir"
 	fi
 }
 
 # =============================================================================
 # メイン
 # =============================================================================
-ensure_dir "$BACKUP_DIR"
-
 while IFS=: read -r src dst; do
 	# コメント行と空行をスキップ
 	[[ "$src" =~ ^# ]] && continue

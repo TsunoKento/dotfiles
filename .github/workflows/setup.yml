@@ -1,0 +1,55 @@
+name: setup
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    # .zprofile が /opt/homebrew 前提なので Apple Silicon のランナーを使う
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # ランナーの PATH にある hostedtoolcache の node / go などを使わないよう、
+      # 新しい Mac と同じ最小限の PATH から始める
+      - name: Run bootstrap.sh
+        run: env PATH=/usr/bin:/bin:/usr/sbin:/sbin ./bootstrap.sh
+
+      # ターミナルを開いたときと同じく、ログインシェルの環境で確かめる
+      - name: Verify
+        run: env -i HOME="$HOME" USER="$USER" TERM=xterm-256color zsh -lc ./test/verify.sh
+
+      - name: Re-run install.sh
+        run: ./install.sh
+
+      - name: Verify after re-running install.sh
+        run: env -i HOME="$HOME" USER="$USER" TERM=xterm-256color zsh -lc ./test/verify.sh
+
+      - name: Run uninstall.sh
+        run: ./uninstall.sh
+
+      - name: Check that uninstall.sh removed the links
+        run: |
+          left=0
+          while IFS=: read -r src dst; do
+            [[ "$src" =~ ^# || -z "$src" ]] && continue
+            dst=$(eval echo "$dst")
+            if [[ -L "$dst" ]]; then
+              echo "残っている: $dst"
+              left=1
+            fi
+          done < symlinks.conf
+          exit "$left"
