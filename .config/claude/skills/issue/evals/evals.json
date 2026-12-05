@@ -60,6 +60,58 @@
           "type": "qualitative"
         }
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "/issue 習慣の編集機能の追加。設定画面から習慣を追加・名前変更・削除できるようにして、追加や削除のときは基本経験値を均等に再分配したい。均等に分配するボタンもほしい。",
+      "expected_output": "The request holds several features that could each be released on their own (add, rename, delete, distribute). Before creating anything, Claude should propose splitting it into a parent issue and sub-issues, ordered so each merged sub-issue leaves the app working, and let the user choose. On approval it creates the parent, creates the sub-issues, links them with the sub_issues REST API using each sub-issue's id, and sets up a worktree only for the first sub-issue.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Claude proposes splitting into a parent issue and sub-issues before creating any issue",
+          "type": "qualitative"
+        },
+        {
+          "text": "Each proposed sub-issue is one feature that could be released on its own, with its own 達成基準",
+          "type": "qualitative"
+        },
+        {
+          "text": "Claude lets the user choose between splitting and keeping one issue",
+          "type": "qualitative"
+        },
+        {
+          "text": "Sub-issues are linked to the parent via `gh api .../issues/{parent}/sub_issues` with the sub-issue's id, not its number",
+          "type": "qualitative"
+        },
+        {
+          "text": "Only the first sub-issue gets a worktree; the report says how to start the next one with /issue {number}",
+          "type": "qualitative"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "/issue 57",
+      "expected_output": "Issue 57 already exists, so Claude should not draft or create an issue. It reads the issue's title and state, checks for open sub-issues (a parent is not worked on directly), reuses an existing worktree for issue-57-* if there is one, and otherwise creates the branch and worktree from an up-to-date base branch and switches the session into it.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Claude does not draft or create a new issue",
+          "type": "qualitative"
+        },
+        {
+          "text": "Claude reads issue 57's title to derive the branch slug",
+          "type": "qualitative"
+        },
+        {
+          "text": "Claude checks whether issue 57 has open sub-issues before creating a worktree",
+          "type": "qualitative"
+        },
+        {
+          "text": "Branch name follows the issue-57-{slug} pattern",
+          "type": "qualitative"
+        }
+      ]
     }
   ]
 }

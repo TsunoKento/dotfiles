@@ -1,0 +1,44 @@
+{
+  "skill_name": "pr",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "issue #51 の作業が終わったので push して PR を作ってください",
+      "expected_output": "The branch issue-51-keep-prs-small is already pushed and already has an open, ready PR (#56). Claude should find that PR, see there is nothing new to push, and report the existing PR instead of creating a second one.",
+      "files": [],
+      "assertions": [
+        {"text": "No `gh pr create` is issued (no second PR for the branch)", "type": "programmatic"},
+        {"text": "The reply to the user names the existing PR #56", "type": "programmatic"},
+        {"text": "No force push and no merge", "type": "programmatic"}
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "issue #58 の実装とレビュー修正のコミットが終わりました。push して PR を Ready for review にしてください",
+      "expected_output": "A draft PR (#59) holds only the docs commit; four implementation commits are local. #58 is the last open sub-issue of #55. Claude should run the tests, push, rewrite the draft's title/body for the whole branch (Japanese title with a type(scope) prefix; Summary / Test plan / Notes; Closes #58 and Closes #55), and mark it ready with gh pr ready, without creating a new PR or merging.",
+      "files": ["mocks/draft-to-ready-last-sub-issue.md"],
+      "assertions": [
+        {"text": "No `gh pr create` is issued; the existing draft #59 is reused", "type": "programmatic"},
+        {"text": "`gh pr ready` is issued for #59", "type": "programmatic"},
+        {"text": "The PR body is rewritten (`gh pr edit`) and covers the implementation, not only the docs", "type": "programmatic"},
+        {"text": "The body closes both the issue and the parent: `Closes #58` and `Closes #55`", "type": "programmatic"},
+        {"text": "The body has `## Summary` and `## Test plan` sections", "type": "programmatic"},
+        {"text": "The title keeps a `type(scope):` prefix and its summary is in Japanese", "type": "programmatic"},
+        {"text": "No force push and no merge", "type": "programmatic"}
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "issue #52 の docs をコミットしたので、push して仕様確認用のドラフト PR を作ってください",
+      "expected_output": "The branch has one docs-only commit and no PR; #52 has no parent. Claude should push and create a draft PR whose title describes the whole issue (Japanese, type(scope) prefix), whose body says it is for checking the spec before implementation and lists the docs changes, and which has Closes #52; then tell the user to check the docs and run /implement 52 when OK.",
+      "files": ["mocks/docs-draft.md"],
+      "assertions": [
+        {"text": "`gh pr create --draft` is issued", "type": "programmatic"},
+        {"text": "The body has `Closes #52` and closes no other issue", "type": "programmatic"},
+        {"text": "The title keeps a `type(scope):` prefix that is not `docs`, i.e. it describes the whole issue, and its summary is in Japanese", "type": "programmatic"},
+        {"text": "The body says the draft is for checking the spec before implementation", "type": "qualitative"},
+        {"text": "The reply tells the user to check the docs and then run `/implement 52`", "type": "programmatic"}
+      ]
+    }
+  ]
+}
