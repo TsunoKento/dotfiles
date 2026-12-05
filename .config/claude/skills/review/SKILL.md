@@ -2,7 +2,9 @@
 name: review
 description: >
   Review implemented code for a GitHub Issue: run /code-review and fix findings,
-  run /simplify, verify acceptance criteria, and show the diff. Run this after /implement has finished.
+  run /simplify, verify acceptance criteria, and show the diff. Covers the whole
+  issue branch — the commits /implement made plus any uncommitted changes.
+  Run this after /implement has finished.
   Use when the user says "review issue N", "review the changes", "/review N", or similar.
   Must be run from inside the worktree directory for the issue.
 ---
@@ -10,6 +12,11 @@ description: >
 # Review Skill
 
 Review implemented code, verify acceptance criteria, and prepare for commit.
+
+`/implement` commits once per acceptance criterion, so by the time this runs
+most of the work is already committed and `git diff HEAD` shows little or
+nothing. Every step below covers the whole branch: the commits since it left
+the default branch, plus anything uncommitted.
 
 ---
 
@@ -20,18 +27,31 @@ Review implemented code, verify acceptance criteria, and prepare for commit.
 - If `$ARGUMENTS` is provided, use it as the issue number.
 - Otherwise, ask: "Which issue number should I review?"
 
-### 2. Run /code-review
+### 2. Find where the branch starts
 
-Invoke `/code-review medium --fix` to review the current diff for correctness bugs and
-apply fixes for the findings. Report what was found and fixed before
-proceeding.
+```bash
+gh repo view --json defaultBranchRef --jq .defaultBranchRef.name
+git merge-base HEAD origin/{default branch}
+```
 
-### 3. Run /simplify
+Note the hash the second command prints: it is `{base}` below. `git diff {base}`
+shows the whole branch, committed and uncommitted.
 
-After the /code-review fixes are applied, invoke `/simplify` to review the
-changed code for quality and reuse issues, and apply any fixes found.
+### 3. Run /code-review
 
-### 4. Verify 達成基準
+Invoke `/code-review medium --fix` to review the branch for correctness bugs and
+apply fixes for the findings. Pass no target: with none, it reviews the whole
+branch against the default branch, uncommitted changes included. Report what
+was found and fixed before proceeding.
+
+### 4. Run /simplify
+
+After the /code-review fixes are applied, invoke `/simplify git diff {base}`
+(with the hash filled in) to review the branch for quality and reuse issues,
+and apply any fixes found. `/simplify` has no fixed scope of its own, so
+without this target it may look only at uncommitted changes.
+
+### 5. Verify 達成基準
 
 Re-read each checklist item from the issue body and confirm it is satisfied by
 the implemented code. If any item is missing, note it for the user.
@@ -44,15 +64,20 @@ gh issue edit {number} --body "..."
 
 Show a summary of verified items before proceeding.
 
-### 5. Show the diff for review
+### 6. Show the diff for review
 
 ```bash
-git diff --stat HEAD
+git log --oneline {base}..HEAD
+git diff --stat {base}
 git diff HEAD
 ```
 
-Tell the user: "Review complete. Please review the changes above and
-run /commit when ready."
+The first two show everything the PR will contain; the last shows the fixes
+this review made, which are not committed yet.
+
+If there are uncommitted fixes, tell the user: "Review complete. Please review
+the changes above and run /commit when ready." If there are none, say that
+nothing is left to commit and the branch is ready to push and open a PR.
 
 Do NOT invoke /commit automatically.
 

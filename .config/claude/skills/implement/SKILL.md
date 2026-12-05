@@ -1,7 +1,8 @@
 ---
 name: implement
 description: >
-  Implement a GitHub Issue using strict TDD (Red → Green → Refactor per behavior).
+  Implement a GitHub Issue using strict TDD (Red → Green → Refactor per behavior),
+  committing once per acceptance criterion (達成基準) so the PR can be read commit by commit.
   Run this after /issue has created the issue and worktree. Use when the user says
   "implement issue N", "start implementation", "/implement N", or similar.
   Must be run from inside the worktree directory for the issue.
@@ -24,6 +25,12 @@ Implement a GitHub Issue one behavior at a time using strict TDD.
 - Improve the structure without changing behavior, keeping all tests green (Refactor)
 - Do NOT anticipate or implement the next requirement
 - Keep each change as small as possible
+
+## Commit Principle
+
+Commit once each acceptance criterion (達成基準) is met. One commit for the
+whole issue makes the PR one large diff that has to be read in a single pass;
+a commit per criterion lets the reviewer read the PR one criterion at a time.
 
 ---
 
@@ -56,14 +63,17 @@ gh issue view {number}
 ```
 
 Read the `## 達成基準` checklist. Break each item into individual **behaviors** —
-the smallest testable unit of functionality. Present the list to the user:
+the smallest testable unit of functionality. Present the list to the user,
+grouped by criterion, since each group becomes one commit:
 
 ```
-この issue を以下の振る舞いに分解しました:
+この issue を以下の振る舞いに分解しました（達成基準ごとにコミットします）:
 
-1. {behavior 1}
-2. {behavior 2}
-3. {behavior 3}
+達成基準 1: {criterion}
+  1. {behavior 1}
+  2. {behavior 2}
+達成基準 2: {criterion}
+  3. {behavior 3}
 ...
 
 最初の振る舞いからテストを書きます。
@@ -118,22 +128,44 @@ Run the full test suite and confirm everything still passes:
 Show the result. If a test fails, fix or revert the refactoring until the
 suite is green again — never change test expectations to make it pass.
 
-Then continue directly to the next behavior's **Red**. Do NOT stop for user
+If this was the last behavior of a criterion, commit it (step 5). Then
+continue directly to the next behavior's **Red**. Do NOT stop for user
 approval between cycles.
 
-### 5. Completion
+### 5. Commit the criterion
 
-After all behaviors are implemented and all tests pass, show a summary:
+With the full test suite green, commit the changes for the criterion just met.
+
+- Stage the files changed for it by path (`git add {paths}`), not `git add -A`,
+  so that unrelated files such as local env or scratch output stay out.
+- Write the message in Conventional Commits format, following the same rules
+  as the `/commit` skill: `type(scope): subject` in the imperative, lowercase,
+  no period. In the body, say why: which criterion this meets and any decision
+  made on the way. End with `Refs: #{number}`.
+- Commit without asking for confirmation, for the same reason the cycles do
+  not stop for approval; local commits are still easy to change. Do not push:
+  the user reads the commits in `/review` and in the PR before anything
+  leaves the machine.
+- A criterion met by docs alone (e.g. "update the docs before implementing")
+  still gets its own commit. A criterion that needed no change (e.g. "confirm
+  that X still holds") gets none.
+- If a later criterion needs to change code committed earlier, put that change
+  in the later commit, and leave earlier commits as they are so that each one
+  still matches its criterion.
+- If a commit hook fails, fix the cause and commit again. Skipping hooks with
+  `--no-verify` would skip the project's own checks.
+
+### 6. Completion
+
+After all behaviors are implemented, all tests pass and every criterion is
+committed, show a summary:
 
 ```
-全ての振る舞いを TDD（Red → Green → Refactor）で実装しました。
+全ての振る舞いを TDD（Red → Green → Refactor）で実装し、達成基準ごとにコミットしました。
 
-1. {behavior 1}
-2. {behavior 2}
-...
-
-変更ファイル:
-- {file path}
+コミット:
+- {short hash} {subject}
+- {short hash} {subject}
 ...
 
 テスト結果: {pass count} passed
@@ -141,7 +173,7 @@ After all behaviors are implemented and all tests pass, show a summary:
 `/review {number}` でレビューと検証を行ってください。
 ```
 
-Do NOT commit.
+Do NOT push or open a PR.
 
 ---
 
