@@ -9,6 +9,7 @@ brew "neovim"
 brew "ripgrep" # Telescope の live_grep
 brew "go"
 brew "node"
+brew "php"
 brew "glow"
 brew "terminal-notifier" # Claude Code の Notification hook (hooks/notify.sh)
 
