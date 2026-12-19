@@ -106,10 +106,11 @@ git log origin/{default branch}..HEAD
 git diff --stat origin/{default branch}...HEAD
 ```
 
-**Title:** `type(scope): 日本語の要約`. Keep the Conventional Commits prefix
-from the commits and write the summary in Japanese. Describe what the whole
-issue delivers, even for the draft: the same PR becomes the final one, so its
-title then stays right.
+**Title:** `type(scope): 日本語の要約`, with a Conventional Commits prefix and
+the summary in Japanese. Choose the type and scope for what the whole issue
+delivers, not from the commits so far: a draft that holds only `docs` commits
+for a new feature still gets `feat(...)`. The same PR becomes the final one,
+so its title then stays right.
 
 **Body** (in Japanese):
 
