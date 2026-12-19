@@ -76,8 +76,9 @@ The first two show everything the PR will contain; the last shows the fixes
 this review made, which are not committed yet.
 
 If there are uncommitted fixes, tell the user: "Review complete. Please review
-the changes above and run /commit when ready." If there are none, say that
-nothing is left to commit and the branch is ready to push and open a PR.
+the changes above and run /commit when ready, then `/pr {number}` to push and
+open the PR." If there are none, say that nothing is left to commit and that
+`/pr {number}` pushes the branch and opens the PR.
 
 Do NOT invoke /commit automatically.
 
