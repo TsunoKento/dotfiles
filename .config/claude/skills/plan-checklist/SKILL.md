@@ -75,6 +75,27 @@ files, functions, and commands is far more useful than a generic one. Follow
 the project's conventions (CLAUDE.md, contributing docs) for workflow and for
 test and lint commands.
 
+**Check the size first.** If the task holds two or more features that could
+each be released on their own, propose splitting it before planning — into
+separate issues, if the project works issue by issue — and plan only the first
+piece. A plan usually ends as one change for someone to review: with several
+features in it, the change is too big to read, and feedback on the first
+feature only arrives after all of them are built.
+
+**Plan the commits.** When the work ends in commits, decide where they fall.
+Group the steps into units that each leave the code working and can be read on
+their own — for an issue, one acceptance criterion — and end each group with a
+commit step. Order the steps unit by unit, taking each unit through every
+layer it touches, rather than layer by layer: built layer by layer, nothing is
+finished until the last layer is, so there is no point at which to commit.
+
+**Plan the checkpoints.** Where the user should look at the work before it goes
+on — because the project's workflow says so (e.g. reviewing spec changes before
+implementing them) or because the user asked — add a checkpoint step: a step
+whose description starts with `確認:` (`Check:` in English) and says what the
+user checks. Keep them to points where the user's answer can change what comes
+next; each one costs the user a round trip.
+
 Good steps:
 
 - are small enough to finish in one focused effort; split anything bigger
@@ -112,7 +133,8 @@ Project: <absolute path of the working directory>
 
 - [ ] Step 1: <clear, actionable description>
 - [ ] Step 2: <clear, actionable description>
-- [ ] Step 3: <clear, actionable description>
+- [ ] Step 3: <commit the unit, when the work ends in commits>
+- [ ] Step 4: 確認: <what the user checks, at a checkpoint>
 
 ## Notes
 
@@ -148,6 +170,12 @@ Take the steps in order, one at a time:
    say exactly where things stand.
 4. Add anything worth remembering to Notes: decisions, surprises, deviations
    from the plan.
+
+At a checkpoint step (`確認:` / `Check:`), stop: show the user what to check —
+a link, a diff, the screen to open — and wait. Tick it once the user is
+satisfied; if they ask for changes, insert steps for them before going on.
+Apart from blockers, checkpoints are the only places where work stops after
+the plan is approved, unless the user said not to stop at them.
 
 When resuming, read Notes first for the context left by the earlier session,
 tell the user which step you are resuming from, and start at the first
