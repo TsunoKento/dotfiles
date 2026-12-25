@@ -2,7 +2,8 @@
 name: review
 description: >
   Review implemented code for a GitHub Issue: run /code-review and fix findings,
-  run /simplify, verify acceptance criteria, and show the diff. Covers the whole
+  run /simplify, check the screens with the project's verify skill if it has one,
+  verify acceptance criteria, and show the diff. Covers the whole
   issue branch — the commits /implement made plus any uncommitted changes.
   Run this after /implement has finished.
   Use when the user says "review issue N", "review the changes", "/review N", or similar.
@@ -51,7 +52,24 @@ After the /code-review fixes are applied, invoke `/simplify git diff {base}`
 and apply any fixes found. `/simplify` has no fixed scope of its own, so
 without this target it may look only at uncommitted changes.
 
-### 5. Verify 達成基準
+### 5. Check the screens
+
+Do this step only when both hold; otherwise say in one line why it was skipped:
+
+- The project has its own verify skill (`.claude/skills/verify/SKILL.md`).
+- The branch changes something that can affect a screen: templates, styles,
+  front-end code, or the handlers and logic whose results are displayed.
+  Changes to docs, tests or CI alone do not.
+
+Invoke `/verify`. It comes after the fixes above so that it checks the code
+that will be in the PR. It only reports, so handle what it finds:
+
+- Caused by this branch: fix it, then run `/verify` again.
+- Older than this branch: leave it, and suggest a separate issue to the user.
+
+Pass on its report, including what it did not check.
+
+### 6. Verify 達成基準
 
 Re-read each checklist item from the issue body and confirm it is satisfied by
 the implemented code. If any item is missing, note it for the user.
@@ -64,7 +82,7 @@ gh issue edit {number} --body "..."
 
 Show a summary of verified items before proceeding.
 
-### 6. Show the diff for review
+### 7. Show the diff for review
 
 ```bash
 git log --oneline {base}..HEAD
