@@ -2,7 +2,7 @@
 name: review
 description: >
   Review implemented code for a GitHub Issue: run /code-review and fix findings,
-  run /simplify, check the screens with the project's verify skill if it has one,
+  run /simplify, check the screens with the project's verify-screens skill if it has one,
   verify acceptance criteria, and show the diff. Covers the whole
   issue branch — the commits /implement made plus any uncommitted changes.
   Run this after /implement has finished.
@@ -56,15 +56,15 @@ without this target it may look only at uncommitted changes.
 
 Do this step only when both hold; otherwise say in one line why it was skipped:
 
-- The project has its own verify skill (`.claude/skills/verify/SKILL.md`).
+- The project has its own verify-screens skill (`.claude/skills/verify-screens/SKILL.md`).
 - The branch changes something that can affect a screen: templates, styles,
   front-end code, or the handlers and logic whose results are displayed.
   Changes to docs, tests or CI alone do not.
 
-Invoke `/verify`. It comes after the fixes above so that it checks the code
+Invoke `/verify-screens`. It comes after the fixes above so that it checks the code
 that will be in the PR. It only reports, so handle what it finds:
 
-- Caused by this branch: fix it, then run `/verify` again.
+- Caused by this branch: fix it, then run `/verify-screens` again.
 - Older than this branch: leave it, and suggest a separate issue to the user.
 
 Pass on its report, including what it did not check.
