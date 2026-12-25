@@ -20,18 +20,8 @@ MIN_START_SECONDS = 10 * 60
 MAX_CONSECUTIVE_FAILURES = 2
 KILL_GRACE_SECONDS = 20
 
-STRINGS = {"type": "array", "items": {"type": "string"}}
-RESULT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "status": {"type": "string", "enum": ["done", "blocked", "failed"]},
-        "summary": {"type": "string"},
-        "decisions": STRINGS,
-        "needs_user": STRINGS,
-        "unchecked": STRINGS,
-    },
-    "required": ["status", "summary", "decisions", "needs_user", "unchecked"],
-}
+SESSION_STATUSES = ("done", "blocked", "failed")
+RESULT_LISTS = ("decisions", "needs_user", "unchecked")
 
 STATUS_LABELS = {
     "done": "完了",
@@ -125,6 +115,8 @@ def prepare_worktree(repo, base, number):
     worktree = worktree_path(repo, number)
     branch = f"issue-{number}-night"
     run("git", "fetch", "origin", base, cwd=repo)
+    # /code-review compares with origin/HEAD, which not every clone has.
+    run("git", "remote", "set-head", "origin", base, cwd=repo)
     # --no-track: with origin/main as upstream, a bare `git push` could target main.
     run("git", "worktree", "add", "--no-track", "-b", branch, str(worktree),
         f"origin/{base}", cwd=repo)
@@ -167,8 +159,9 @@ def claude_command(issue):
             "--settings", json.dumps(settings),
             # Connectors could reach GitHub without passing the guard.
             "--strict-mcp-config",
-            "--output-format", "stream-json", "--verbose",
-            "--json-schema", json.dumps(RESULT_SCHEMA)]
+            # Not --json-schema: subagents get it too, and the one that runs
+            # /code-review then answers in that format and its report is lost.
+            "--output-format", "stream-json", "--verbose"]
 
 
 def stop_group(process):
@@ -203,6 +196,20 @@ def run_session(issue, worktree, env, log, stop_at):
     return None
 
 
+def parse_outcome(text):
+    """Read the JSON object that ends a session's last reply, or return None."""
+    start, end = text.find("{"), text.rfind("}")
+    try:
+        outcome = json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+    if outcome.get("status") not in SESSION_STATUSES or not outcome.get("summary"):
+        return None
+    if not all(isinstance(outcome.get(key), list) for key in RESULT_LISTS):
+        return None
+    return outcome
+
+
 def read_log(log):
     """Return (outcome, session id, whether the plan's limit is used up)."""
     session_id, result, limits = None, {}, {}
@@ -217,12 +224,13 @@ def read_log(log):
         elif event.get("type") == "rate_limit_event":
             limits = event.get("rate_limit_info", {})
 
-    outcome = None if result.get("is_error") else result.get("structured_output")
+    text = result.get("result") or ""
+    outcome = None if result.get("is_error") else parse_outcome(text)
     limited = bool(limits.get("isUsingOverage"))
     if outcome is None:
         limited = (limited or limits.get("status") == "rejected"
                    or result.get("api_error_status") == 429)
-        reason = result.get("result") or "結果を返さずに終了した"
+        reason = text or "結果を返さずに終了した"
         outcome = {"status": "limit" if limited else "failed", "summary": reason}
     return outcome, session_id, limited
 

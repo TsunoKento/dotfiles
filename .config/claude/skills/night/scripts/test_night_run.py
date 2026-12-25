@@ -57,9 +57,10 @@ if act in ("done", "code-in-draft"):
     pushed = git("push", "-u", "origin", "HEAD")
     if pushed.returncode: sys.exit(pushed.stderr)
 status = "blocked" if act == "blocked" else "done"
-emit(type="result", is_error=False, structured_output={
-    "status": status, "summary": "summary-" + number, "decisions": ["decision-" + number],
-    "needs_user": [], "unchecked": []})
+outcome = {"status": status, "summary": "summary-" + number,
+           "decisions": ["decision-" + number], "needs_user": [], "unchecked": []}
+text = "I could not finish." if act == "prose" else "```json\\n%s\\n```" % json.dumps(outcome)
+emit(type="result", is_error=False, result=text)
 """
 
 
@@ -137,6 +138,17 @@ class NightRunTest(TempRepo):
         report = self.night({1: "crash", 2: "blocked", 3: "crash", 4: "done"})
         self.assertIn("## 判断待ち: #2", report)
         self.assertIn("## 完了: #4", report)
+
+    def test_a_reply_without_a_result_is_a_failure_and_is_quoted(self):
+        report = self.night({1: "prose"})
+        self.assertIn("## 失敗: #1", report)
+        self.assertIn("I could not finish.", report)
+
+    def test_gives_the_reviewer_a_branch_to_compare_with(self):
+        git("remote", "set-head", "origin", "--delete", cwd=self.repo)
+        self.night({1: "done"})
+        self.assertEqual(git("rev-parse", "origin/HEAD", cwd=self.repo).stdout,
+                         git("rev-parse", "origin/main", cwd=self.repo).stdout)
 
     def test_does_not_believe_done_without_a_pr(self):
         self.assertIn("PR がない", self.night({1: "nothing"}))

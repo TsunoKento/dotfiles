@@ -34,7 +34,8 @@ ask, confirm or wait.
    the spec as written in the issue, so do not stop for the spec check.
 2. `/implement {N}`. For an issue about docs only there is nothing to test
    first: meet the criteria one by one, with a commit for each.
-3. `/review {N}`
+3. `/review {N}`. A `/code-review` report of `(none)` or `[]` means that it found
+   nothing, not that it failed.
 4. `/commit`, if the review left changes. Commit without asking.
 5. `/pr {N}`. Put the entries of `decisions` in the PR's Notes.
 
@@ -50,8 +51,13 @@ Do not write code.
 
 ## Result
 
-Finish with the structured result, in Japanese. It becomes the morning report,
-so write it for someone who has seen nothing of this session.
+End with a reply that is only a JSON object, with its text in Japanese. A script
+turns it into the morning report, so write it for someone who has seen nothing
+of this session.
+
+```json
+{"status": "done", "summary": "...", "decisions": ["..."], "needs_user": [], "unchecked": []}
+```
 
 - `status`: `done` when every step of the mode is finished, otherwise `blocked`
   or `failed`
