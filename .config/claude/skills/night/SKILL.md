@@ -20,7 +20,7 @@ still leaves a report when the usage limit is reached.
 
 | Label | How far it goes |
 |---|---|
-| `night-ok` | Implements, reviews and opens a PR. The label means the user has approved the spec as the issue states it |
+| `night-ok` | Implements, reviews and opens a PR. The label means the user has approved the spec as the issue, or its draft PR, states it |
 | `night-draft` | Writes only the docs change and opens a draft PR, for the spec check in the morning |
 
 The script passes [worker.md](worker.md) to every session as its rules. Change
@@ -71,10 +71,13 @@ the page does not follow, and tell the user, in this order:
 3. What did not finish, and why
 4. Why the run ended
 
-For a `night-draft` PR, once the user approves the docs, continue in its worktree
-with `/implement`, as in the daytime workflow.
+For a draft PR, once the user approves the docs, either continue in its worktree
+with `/implement`, or replace the issue's `night-draft` label with `night-ok`: the
+next night then implements it in the same branch and PR. The worktree has to be
+clean and match the PR.
 
-An issue that already has a branch, a worktree or an open PR is skipped on later
-nights, so that a second session does not build on half-finished work.
+Otherwise, an issue that already has a branch, a worktree or an open PR is
+skipped on later nights, so that a second session does not build on
+half-finished work.
 For unfinished work, either continue it in its worktree with `/implement`, or
 remove the worktree and branch, after the user agrees, so that it starts afresh.

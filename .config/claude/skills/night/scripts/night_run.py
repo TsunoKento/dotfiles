@@ -55,7 +55,8 @@ def select_issues(repo, only):
             issues.pop(issue["number"], None)
             issues[issue["number"]] = {**issue, "mode": mode}
     prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100",
-                         "--json", "number,headRefName", cwd=repo))
+                         "--json", "number,headRefName,isDraft,headRefOid",
+                         cwd=repo))
     branches = run("git", "for-each-ref", "--format=%(refname:short)",
                    "refs/heads", cwd=repo).splitlines()
 
@@ -66,7 +67,13 @@ def select_issues(repo, only):
         prefix = f"issue-{number}-"
         pr = next((p for p in prs if p["headRefName"].startswith(prefix)), None)
         branch = next((b for b in branches if b.startswith(prefix)), None)
-        if pr:
+        if pr and pr["isDraft"] and issue["mode"] == "night-ok":
+            problem = check_resumable(repo, number, pr)
+            if problem:
+                skipped.append((issue, problem))
+            else:
+                todo.append({**issue, "branch": pr["headRefName"]})
+        elif pr:
             skipped.append((issue, f"PR #{pr['number']} がすでに開いている"))
         elif branch:
             skipped.append((issue, f"作業途中のブランチ {branch} がある"))
@@ -75,6 +82,20 @@ def select_issues(repo, only):
         else:
             todo.append(issue)
     return todo, skipped
+
+
+def check_resumable(repo, number, pr):
+    """Return why the work on a draft PR cannot be continued, or None."""
+    worktree = worktree_path(repo, number)
+    if not worktree.exists():
+        return f"ドラフト PR #{pr['number']} の worktree {worktree} がない"
+    if run("git", "branch", "--show-current", cwd=worktree) != pr["headRefName"]:
+        return f"{worktree} が PR #{pr['number']} のブランチになっていない"
+    if run("git", "status", "--porcelain", cwd=worktree):
+        return f"{worktree} にコミットされていない変更がある"
+    if run("git", "rev-parse", "HEAD", cwd=worktree) != pr["headRefOid"]:
+        return f"手元のブランチが PR #{pr['number']} と一致しない"
+    return None
 
 
 def worktree_path(repo, number):
@@ -104,12 +125,14 @@ def assign_port(repo, worktree):
     (worktree / ".env").write_text(f"APP_PORT={port}\n")
 
 
-def prepare_worktree(repo, base, number):
-    worktree = worktree_path(repo, number)
-    branch = f"issue-{number}-night"
+def prepare_worktree(repo, base, issue):
+    worktree = worktree_path(repo, issue["number"])
     run("git", "fetch", "origin", base, cwd=repo)
     # /code-review compares with origin/HEAD, which not every clone has.
     run("git", "remote", "set-head", "origin", base, cwd=repo)
+    if "branch" in issue:
+        return worktree, issue["branch"]
+    branch = f"issue-{issue['number']}-night"
     # --no-track: with origin/main as upstream, a bare `git push` could target main.
     run("git", "worktree", "add", "--no-track", "-b", branch, str(worktree),
         f"origin/{base}", cwd=repo)
@@ -284,7 +307,7 @@ def report_entry(issue, outcome, minutes, worktree, branch, base, session_id, lo
 def work_on(issue, repo, base, run_dir, git_hooks, stop_at):
     """Work on one issue. Return (report entry, whether the limit is used up)."""
     started = time.time()
-    worktree, branch = prepare_worktree(repo, base, issue["number"])
+    worktree, branch = prepare_worktree(repo, base, issue)
     log = run_dir / f"issue-{issue['number']}.jsonl"
     cut_short = run_session(issue, worktree, session_env(branch, git_hooks), log, stop_at)
     outcome, session_id, limited = read_log(log)
@@ -348,7 +371,8 @@ def main():
 
     print(f"終了時刻: {end:%m/%d %H:%M}")
     for issue in issues:
-        print(f"対象: #{issue['number']} {issue['title']} ({issue['mode']})")
+        resumed = f"、{issue['branch']} の続き" if "branch" in issue else ""
+        print(f"対象: #{issue['number']} {issue['title']} ({issue['mode']}{resumed})")
     for issue, reason in skipped:
         print(f"対象外: #{issue['number']} {issue['title']}（{reason}）")
     if args.dry_run or not issues:

@@ -30,6 +30,11 @@ ask, confirm or wait.
 
 ## Steps in mode `night-ok`
 
+If the branch already has a draft PR, the user has approved it: its docs and the
+decisions in its body settle the spec, also where the issue still calls
+something undecided. Leave those docs as they are unless they turn out to be
+wrong, and start from step 2.
+
 1. If docs must change, change them first and commit them. The label approves
    the spec as written in the issue, so do not stop for the spec check.
 2. `/implement {N}`. For an issue about docs only there is nothing to test
