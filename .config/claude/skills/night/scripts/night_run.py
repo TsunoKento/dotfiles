@@ -13,6 +13,8 @@ import sys
 import time
 from pathlib import Path
 
+import report
+
 SCRIPTS = Path(__file__).resolve().parent
 WORKER_RULES = SCRIPTS.parent / "worker.md"
 MODES = ("night-ok", "night-draft")
@@ -22,15 +24,6 @@ KILL_GRACE_SECONDS = 20
 
 SESSION_STATUSES = ("done", "blocked", "failed")
 RESULT_LISTS = ("decisions", "needs_user", "unchecked")
-
-STATUS_LABELS = {
-    "done": "完了",
-    "blocked": "判断待ち",
-    "failed": "失敗",
-    "timeout": "時間切れ",
-    "limit": "利用上限で中断",
-    "interrupted": "手動で中断",
-}
 
 
 def run(*args, cwd=None, check=True):
@@ -261,10 +254,6 @@ def find_pr(worktree, branch):
     return prs[0] if prs else None
 
 
-def bullets(title, items):
-    return f"\n**{title}**\n" + "".join(f"- {i}\n" for i in items) if items else ""
-
-
 def leftover_containers(worktree):
     if not shutil.which("docker"):
         return []
@@ -273,32 +262,27 @@ def leftover_containers(worktree):
     return names.splitlines()
 
 
-def issue_report(issue, outcome, minutes, worktree, branch, base, session_id, log):
-    pr = find_pr(worktree, branch)
-    commits = run("git", "log", "--format=%h %s", f"origin/{base}..HEAD", cwd=worktree)
+def failed_entry(issue, reason):
+    """Return the report entry of an issue whose session could not be run or read."""
+    return {**issue, "status": "failed", "summary": reason, "minutes": 0, "pr": None,
+            "commits": [], "containers": [], "facts": [], **{key: [] for key in RESULT_LISTS}}
+
+
+def report_entry(issue, outcome, minutes, worktree, branch, base, session_id, log):
     dirty = run("git", "status", "--porcelain", cwd=worktree)
-    lines = [
-        f"\n## {STATUS_LABELS[outcome['status']]}: #{issue['number']} {issue['title']}\n",
-        f"\n{outcome['summary']}\n\n",
-        f"- モード: `{issue['mode']}` / 所要時間: {minutes}分\n",
-        f"- PR: {pr['url'] + (' (ドラフト)' if pr['isDraft'] else '') if pr else 'なし'}\n",
-        f"- worktree: `{worktree}`" + ("（未コミットの変更あり）" if dirty else "") + "\n",
-        f"- ログ: `{log}`\n",
-    ]
+    facts = [("モード", f"`{issue['mode']}`"),
+             ("worktree", f"`{worktree}`" + ("（未コミットの変更あり）" if dirty else "")),
+             ("ログ", f"`{log}`")]
     if session_id:
-        lines.append(f"- 続きから開く: `cd {worktree} && claude --resume {session_id}`\n")
-    lines += [
-        bullets("あなたの判断・作業が必要なこと", outcome.get("needs_user")),
-        bullets("夜の間に決めたこと", outcome.get("decisions")),
-        bullets("確認していないこと", outcome.get("unchecked")),
-        bullets("残っているコンテナ", leftover_containers(worktree)),
-        bullets("コミット", commits.splitlines()),
-    ]
-    return "".join(lines)
+        facts.append(("続きから開く", f"`cd {worktree} && claude --resume {session_id}`"))
+    commits = run("git", "log", "--format=`%h` %s", f"origin/{base}..HEAD", cwd=worktree)
+    return {**failed_entry(issue, ""), **outcome, "minutes": minutes,
+            "pr": find_pr(worktree, branch), "commits": commits.splitlines(),
+            "containers": leftover_containers(worktree), "facts": facts}
 
 
 def work_on(issue, repo, base, run_dir, git_hooks, stop_at):
-    """Work on one issue. Return (status, whether the limit is used up, report)."""
+    """Work on one issue. Return (report entry, whether the limit is used up)."""
     started = time.time()
     worktree, branch = prepare_worktree(repo, base, issue["number"])
     log = run_dir / f"issue-{issue['number']}.jsonl"
@@ -313,11 +297,11 @@ def work_on(issue, repo, base, run_dir, git_hooks, stop_at):
             outcome = {**outcome, "status": "failed",
                        "summary": f"完了と報告されたが、{problem}。\n\n{outcome['summary']}"}
     minutes = round((time.time() - started) / 60)
-    return outcome["status"], limited, issue_report(
-        issue, outcome, minutes, worktree, branch, base, session_id, log)
+    return report_entry(
+        issue, outcome, minutes, worktree, branch, base, session_id, log), limited
 
 
-def run_all(issues, repo, base, run_dir, end, issue_seconds, write):
+def run_all(issues, repo, base, run_dir, end, issue_seconds, add_entry):
     """Work through the issues. Return why the run ended."""
     git_hooks = run_dir / "git-hooks"
     prepare_git_hooks(repo, git_hooks)
@@ -329,16 +313,15 @@ def run_all(issues, repo, base, run_dir, end, issue_seconds, write):
         print(f"{dt.datetime.now():%H:%M} #{issue['number']} {issue['title']}", flush=True)
         stop_at = time.time() + min(remaining, issue_seconds)
         try:
-            status, limited, report = work_on(issue, repo, base, run_dir, git_hooks, stop_at)
+            entry, limited = work_on(issue, repo, base, run_dir, git_hooks, stop_at)
         except (RuntimeError, OSError, ValueError) as error:
-            status, limited = "failed", False
-            report = f"\n## 失敗: #{issue['number']} {issue['title']}\n\n{error}\n"
-        write(report)
-        if status == "interrupted":
+            entry, limited = failed_entry(issue, str(error)), False
+        add_entry(entry)
+        if entry["status"] == "interrupted":
             return "手動で止めた"
         if limited:
             return "利用上限に達した"
-        failures = failures + 1 if status in ("failed", "timeout") else 0
+        failures = failures + 1 if entry["status"] in ("failed", "timeout") else 0
         if failures == MAX_CONSECUTIVE_FAILURES:
             return f"{failures}件続けて失敗した"
     return "対象の issue をすべて処理した"
@@ -386,21 +369,27 @@ def main():
     latest = project_dir / "latest"
     latest.unlink(missing_ok=True)
     latest.symlink_to(run_dir.name)
-    report = run_dir / "report.md"
+    page = run_dir / "report.html"
+    entries = []
 
-    def write(text):
-        with open(report, "a") as f:
-            f.write(text)
+    def write_page(ended=None):
+        # Replace the file in one step, so that a kill cannot leave half a page.
+        draft = page.with_suffix(".tmp")
+        draft.write_text(report.render(repo.name, f"{start:%Y-%m-%d %H:%M}", issues,
+                                       skipped, entries, ended))
+        draft.replace(page)
 
-    write(f"# 夜間実行の報告: {repo.name}\n\n開始: {start:%Y-%m-%d %H:%M}\n"
-          + bullets("対象", [f"#{i['number']} {i['title']}" for i in issues])
-          + bullets("対象外", [f"#{i['number']} {i['title']}: {r}" for i, r in skipped]))
+    def add_entry(entry):
+        entries.append(entry)
+        write_page()
+
+    write_page()
 
     if shutil.which("caffeinate"):
         subprocess.Popen(["caffeinate", "-is", "-w", str(os.getpid())])
-    ended = run_all(issues, repo, base, run_dir, end, args.issue_minutes * 60, write)
-    write(f"\n## 終了\n\n{dt.datetime.now():%Y-%m-%d %H:%M} / {ended}\n")
-    print(f"{ended}\n報告: {report}")
+    ended = run_all(issues, repo, base, run_dir, end, args.issue_minutes * 60, add_entry)
+    write_page(f"{dt.datetime.now():%Y-%m-%d %H:%M} 終了 / {ended}")
+    print(f"{ended}\n報告: {page}")
     return 0
 
 

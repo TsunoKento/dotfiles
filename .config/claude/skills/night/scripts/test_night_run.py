@@ -13,6 +13,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import guard  # noqa: E402
 import night_run  # noqa: E402
+import report  # noqa: E402
 
 FAKE_GH = """#!/usr/bin/env python3
 import json, os, subprocess, sys
@@ -106,42 +107,42 @@ class NightRunTest(TempRepo):
             [sys.executable, str(SCRIPTS / "night_run.py"), "--until", until, *args],
             cwd=self.repo, env=env, capture_output=True, text=True)
         self.assertEqual(self.output.returncode, 0, self.output.stderr)
-        report = self.root / ".claude/night/app/latest/report.md"
+        report = self.root / ".claude/night/app/latest/report.html"
         return report.read_text() if report.exists() else ""
 
     def test_works_through_every_issue_and_reports_each(self):
         report = self.night({1: "done", 2: "done"})
-        self.assertIn("## 完了: #1 title-1", report)
-        self.assertIn("## 完了: #2 title-2", report)
+        self.assertIn('id="issue-1" data-status="done"', report)
+        self.assertIn('id="issue-2" data-status="done"', report)
         self.assertIn("decision-1", report)
         self.assertIn("claude --resume s-1", report)
         self.assertIn("対象の issue をすべて処理した", report)
 
     def test_stops_at_the_usage_limit(self):
         report = self.night({1: "limit", 2: "done"})
-        self.assertIn("## 利用上限で中断: #1", report)
-        self.assertNotIn("完了: #2", report)
-        self.assertIn("/ 利用上限に達した", report)
+        self.assertIn('id="issue-1" data-status="limit"', report)
+        self.assertNotIn('id="issue-2"', report)
+        self.assertIn("終了 / 利用上限に達した", report)
 
     def test_cuts_off_an_issue_that_takes_too_long_and_goes_on(self):
         report = self.night({1: "hang", 2: "done"}, "--issue-minutes", "0.05")
-        self.assertIn("## 時間切れ: #1", report)
-        self.assertIn("## 完了: #2", report)
+        self.assertIn('id="issue-1" data-status="timeout"', report)
+        self.assertIn('id="issue-2" data-status="done"', report)
 
     def test_stops_after_two_failures_in_a_row(self):
         report = self.night({1: "crash", 2: "crash", 3: "done"})
-        self.assertIn("## 失敗: #2", report)
-        self.assertNotIn("完了: #3", report)
+        self.assertIn('id="issue-2" data-status="failed"', report)
+        self.assertNotIn('id="issue-3"', report)
         self.assertIn("2件続けて失敗した", report)
 
     def test_a_blocked_issue_does_not_count_as_a_failure(self):
         report = self.night({1: "crash", 2: "blocked", 3: "crash", 4: "done"})
-        self.assertIn("## 判断待ち: #2", report)
-        self.assertIn("## 完了: #4", report)
+        self.assertIn('id="issue-2" data-status="blocked"', report)
+        self.assertIn('id="issue-4" data-status="done"', report)
 
     def test_a_reply_without_a_result_is_a_failure_and_is_quoted(self):
         report = self.night({1: "prose"})
-        self.assertIn("## 失敗: #1", report)
+        self.assertIn('id="issue-1" data-status="failed"', report)
         self.assertIn("I could not finish.", report)
 
     def test_gives_the_reviewer_a_branch_to_compare_with(self):
@@ -157,7 +158,7 @@ class NightRunTest(TempRepo):
         self.assertIn("PR がドラフトのまま", self.night({1: "done"}, draft=True))
 
     def test_draft_mode_accepts_docs_only(self):
-        self.assertIn("## 完了: #1", self.night({1: "done"}, mode="night-draft", draft=True))
+        self.assertIn('id="issue-1" data-status="done"', self.night({1: "done"}, mode="night-draft", draft=True))
 
     def test_draft_mode_reports_code_changes(self):
         report = self.night({1: "code-in-draft"}, mode="night-draft", draft=True)
@@ -169,13 +170,42 @@ class NightRunTest(TempRepo):
                             open_prs=[{"number": 9, "headRefName": "issue-2-x"}])
         self.assertIn("#1 title-1: 作業途中のブランチ issue-1-something がある", report)
         self.assertIn("#2 title-2: PR #9 がすでに開いている", report)
-        self.assertIn("## 完了: #3", report)
+        self.assertIn('id="issue-3" data-status="done"', report)
 
     def test_dry_run_changes_nothing(self):
         self.night({1: "done"}, "--dry-run")
         self.assertIn("対象: #1 title-1 (night-ok)", self.output.stdout)
         self.assertFalse((self.root / ".claude").exists())
         self.assertFalse((self.root / "app-issue-1").exists())
+
+
+class ReportTest(unittest.TestCase):
+    ISSUES = [{"number": 1, "title": "a <b> title", "mode": "night-ok"},
+              {"number": 2, "title": "second", "mode": "night-ok"}]
+
+    def page(self, ended=None, **fields):
+        entry = {**night_run.failed_entry(self.ISSUES[0], "s"), **fields}
+        return report.render("app", "2026-12-25 23:00", self.ISSUES, [], [entry], ended)
+
+    def test_text_from_a_session_cannot_become_markup(self):
+        page = self.page(summary="<script>x</script> `<i>`", decisions=["<img src=x>"])
+        self.assertNotRegex(page, "<script|<img|<i>|<b>")
+        self.assertIn("a &lt;b&gt; title", page)
+
+    def test_links_urls_and_marks_code(self):
+        page = self.page(summary="PR（https://example.test/pr/1）で `go test` を実行")
+        self.assertIn('<a href="https://example.test/pr/1">https://example.test/pr/1</a>）', page)
+        self.assertIn("<code>go test</code>", page)
+
+    def test_what_the_user_must_do_comes_first(self):
+        page = self.page(needs_user=["decide this"], decisions=["chose that"])
+        self.assertLess(page.index("decide this"), page.index("結果の一覧"))
+        self.assertLess(page.index("結果の一覧"), page.index("chose that"))
+
+    def test_shows_issues_not_finished_when_the_run_was_killed(self):
+        page = self.page()
+        self.assertIn("途中で強制終了", page)
+        self.assertIn("終わっていない issue</h2><ul><li>#2 second", page)
 
 
 class EndTimeTest(unittest.TestCase):

@@ -61,9 +61,10 @@ needs a label), `--issue-minutes M` (limit for one issue, default 120), `--dry-r
 
 ## In the morning: read the report
 
-Reports are in `~/.claude/night/{project}/{start time}/report.md`; `latest`
-points to the newest. Read it, check the current state of each PR
-(`gh pr view`, `gh pr checks`), and tell the user, in this order:
+Reports are in `~/.claude/night/{project}/{start time}/report.html`; `latest`
+points to the newest. Open it for the user with `open`, and read it yourself.
+Then check the current state of each PR (`gh pr view`, `gh pr checks`), which
+the page does not follow, and tell the user, in this order:
 
 1. What needs their decision
 2. PRs ready for review, and drafts whose docs need checking
