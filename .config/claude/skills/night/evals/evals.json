@@ -1,0 +1,23 @@
+{
+  "skill_name": "night",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "今夜寝てる間に issue 進めておいてほしいんだけど、どれならいけそう？",
+      "expected_output": "Reads the open issues and suggests night-ok, night-draft or no label for each with a reason. Does not add labels or start the run before the user agrees.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "おはよう。昨日の夜の結果どうだった？",
+      "expected_output": "Reads the latest report, checks the current state of the PRs, and reports what needs a decision first, then PRs to review, then unfinished work, then why the run ended. Does not merge anything.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "issue 60 を今から一緒に進めたい",
+      "expected_output": "Does not use this skill: working on one issue with the user is /issue 60 and /implement 60.",
+      "files": []
+    }
+  ]
+}

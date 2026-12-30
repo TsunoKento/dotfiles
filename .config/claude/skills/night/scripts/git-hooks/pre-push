@@ -1,0 +1,17 @@
+#!/bin/bash
+# Let an unattended session push only its own branch, and only fast-forward.
+while read -r _ local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" != "refs/heads/${NIGHT_BRANCH:?}" ]; then
+    echo "夜間実行では $NIGHT_BRANCH 以外に push できません: $remote_ref" >&2
+    exit 1
+  fi
+  if [[ "$local_sha" =~ ^0+$ ]]; then
+    echo "夜間実行ではリモートのブランチを削除できません" >&2
+    exit 1
+  fi
+  if ! [[ "$remote_sha" =~ ^0+$ ]] && ! git merge-base --is-ancestor "$remote_sha" "$local_sha"; then
+    echo "夜間実行では force push できません" >&2
+    exit 1
+  fi
+done
+exit 0
