@@ -68,6 +68,13 @@ Confirm the current branch looks like an appropriate base (e.g., `main`, `master
   {inferred notes, or omit this section if nothing relevant}
   ```
 
+- When the issue adds, changes or removes behavior that the project's docs
+  describe or should describe, include a criterion for updating them. Search the
+  docs for the behavior and name the files and sections found, so that a rule
+  written in two places is not updated in only one. This matters most for
+  removals and small changes, where the docs are easily forgotten. If no docs
+  need to change, say why in 注釈 instead.
+
 ### 3. Check the size of the draft
 
 Before showing the draft, check whether it should be one issue. A PR that

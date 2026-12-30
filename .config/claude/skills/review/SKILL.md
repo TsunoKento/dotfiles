@@ -2,7 +2,8 @@
 name: review
 description: >
   Review implemented code for a GitHub Issue: run /code-review and fix findings,
-  run /simplify, check the screens with the project's verify-screens skill if it has one,
+  run /simplify, check the docs against the changed behavior,
+  check the screens with the project's verify-screens skill if it has one,
   verify acceptance criteria, and show the diff. Covers the whole
   issue branch — the commits /implement made plus any uncommitted changes.
   Run this after /implement has finished.
@@ -52,7 +53,32 @@ After the /code-review fixes are applied, invoke `/simplify git diff {base}`
 and apply any fixes found. `/simplify` has no fixed scope of its own, so
 without this target it may look only at uncommitted changes.
 
-### 5. Check the screens
+### 5. Check the docs
+
+Docs drift when a change leaves an old statement standing in a file it never
+touched, so the diff alone cannot show the problem. Search all of the project's
+docs (`docs/`, `README.md`, `CLAUDE.md`, or wherever it describes its behavior),
+not only the ones this branch edited.
+
+1. From `git diff {base}`, list what changed for users and callers: displayed
+   items and wording, rules and calculations, URLs and parameters, data schema,
+   directory layout. Include what was removed. If nothing did (a pure
+   refactoring, for example), say so and skip the rest of this step.
+2. Search the docs for each item, by its old and new names and by the words the
+   docs would use for it, and read the sections found. One rule may be described
+   in several places.
+3. Compare them with the final code, down to exact wording and values. Docs
+   written before the implementation often differ from what was built.
+
+Fix statements that this branch made wrong, and add what is missing. Where the
+same rule is written twice, keep one and refer to it from the other. If the code
+looks wrong rather than the docs, do not rewrite the docs to match it: fix the
+code if the issue or the docs settle the behavior, otherwise ask the user.
+Report older mismatches separately and suggest an issue for them.
+
+Show which items were checked, where they are described, and what was fixed.
+
+### 6. Check the screens
 
 Do this step only when both hold; otherwise say in one line why it was skipped:
 
@@ -69,7 +95,7 @@ that will be in the PR. It only reports, so handle what it finds:
 
 Pass on its report, including what it did not check.
 
-### 6. Verify 達成基準
+### 7. Verify 達成基準
 
 Re-read each checklist item from the issue body and confirm it is satisfied by
 the implemented code. If any item is missing, note it for the user.
@@ -82,7 +108,7 @@ gh issue edit {number} --body "..."
 
 Show a summary of verified items before proceeding.
 
-### 7. Show the diff for review
+### 8. Show the diff for review
 
 ```bash
 git log --oneline {base}..HEAD
