@@ -54,6 +54,10 @@
     }
   },
   "tui": "fullscreen",
+  "voice": {
+    "enabled": true,
+    "mode": "hold"
+  },
   "agentPushNotifEnabled": true,
   "voiceEnabled": true
 }
