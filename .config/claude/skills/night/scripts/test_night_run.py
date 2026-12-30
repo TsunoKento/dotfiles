@@ -57,6 +57,10 @@ if act in ("done", "code-in-draft"):
     git("add", "-A"); git("commit", "-m", "work")
     pushed = git("push", "-u", "origin", "HEAD")
     if pushed.returncode: sys.exit(pushed.stderr)
+if act in ("idea", "idea-with-commit"):
+    open(sys.argv[sys.argv.index("--add-dir") + 1] + "/index.html", "w").write("x")
+if act == "idea-with-commit":
+    git("commit", "--allow-empty", "-m", "work")
 status = "blocked" if act == "blocked" else "done"
 outcome = {"status": status, "summary": "summary-" + number,
            "decisions": ["decision-" + number], "needs_user": [], "unchecked": []}
@@ -205,6 +209,27 @@ class NightRunTest(TempRepo):
         self.commit("not pushed", cwd=worktree)
         report = self.night({1: "done", 2: "done"}, open_prs=[pr])
         self.assertIn("手元のブランチが PR #9 と一致しない", report)
+
+    def test_idea_mode_links_the_proposal_and_leaves_no_trace_in_the_repository(self):
+        report = self.night({1: "idea"}, mode="night-idea")
+        self.assertIn('id="issue-1" data-status="done"', report)
+        self.assertIn('href="issue-1/index.html"', report)
+        self.assertTrue((self.root / ".claude/night/app/latest/issue-1/index.html").exists())
+        self.assertFalse((self.root / "app-issue-1").exists())
+        self.assertEqual(git("branch", "--list", "issue-*", cwd=self.repo).stdout, "")
+
+    def test_idea_mode_needs_a_page(self):
+        self.assertIn("案のページがない", self.night({1: "nothing"}, mode="night-idea"))
+
+    def test_idea_mode_keeps_and_reports_commits(self):
+        report = self.night({1: "idea-with-commit"}, mode="night-idea")
+        self.assertIn("案だけのモードなのにコミットがある", report)
+        self.assertTrue((self.root / "app-issue-1").exists())
+
+    def test_does_not_repeat_a_proposal(self):
+        self.night({1: "idea"}, mode="night-idea")
+        self.night({1: "idea"}, "--dry-run", mode="night-idea")
+        self.assertIn("対象外: #1 title-1（案がすでにある", self.output.stdout)
 
     def test_dry_run_changes_nothing(self):
         self.night({1: "done"}, "--dry-run")

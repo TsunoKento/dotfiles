@@ -80,21 +80,24 @@ def status_label(status):
     return f'<span class="status {status}">{STATUS_LABELS[status]}</span>'
 
 
-def pr_link(pr):
+def output_link(entry):
+    if entry["proposal"]:
+        return f'<a href="{escape(entry["proposal"])}">案を開く</a>'
+    pr = entry["pr"]
     if not pr:
         return "なし"
     draft = "（ドラフト）" if pr["isDraft"] else ""
-    return f'<a href="{escape(pr["url"])}">#{pr["number"]}</a>{draft}'
+    return f'<a href="{escape(pr["url"])}">PR #{pr["number"]}</a>{draft}'
 
 
 def overview(entries):
     rows = "".join(
         f'<tr><td>{status_label(e["status"])}</td>'
         f'<td><a href="#issue-{e["number"]}">#{e["number"]} {escape(e["title"])}</a></td>'
-        f'<td class="number">{pr_link(e["pr"])}</td>'
+        f'<td class="number">{output_link(e)}</td>'
         f'<td class="number">{e["minutes"]}分</td></tr>' for e in entries)
     return ('<h2>結果の一覧</h2><div class="scroll"><table><thead><tr><th>結果</th><th>issue</th>'
-            f"<th>PR</th><th>時間</th></tr></thead><tbody>{rows}</tbody></table></div>")
+            f"<th>成果物</th><th>時間</th></tr></thead><tbody>{rows}</tbody></table></div>")
 
 
 def needs_user(entries):
@@ -111,7 +114,7 @@ def issue_section(entry):
     return (
         f'<section class="issue" id="issue-{entry["number"]}" data-status="{entry["status"]}">'
         f'<h2>#{entry["number"]} {escape(entry["title"])}</h2>'
-        f'<p>{status_label(entry["status"])} <span class="sub">PR: {pr_link(entry["pr"])}'
+        f'<p>{status_label(entry["status"])} <span class="sub">成果物: {output_link(entry)}'
         f' / {entry["minutes"]}分</span></p>'
         + paragraphs(entry["summary"])
         + titled("夜の間に決めたこと", entry["decisions"])

@@ -56,6 +56,31 @@ Stop there. Waiting for CI or CodeRabbit is left for the morning.
 
 Do not write code.
 
+## Steps in mode `night-idea`
+
+The user wants something to look at and choose from, not a change to the
+repository. Do not commit, push, open a PR, or write to the issue.
+
+1. Read the issue and what it affects in the docs, the code and the design
+   rules, so that the ideas fit this app.
+2. Make the page at the path given in the prompt: one self-contained HTML file in
+   Japanese that opens without a server or network. Images may be placed next to
+   it. Put the recommended option first, with the reason, and make the options
+   differ in ways that matter.
+   - For screens, draw the actual screens with realistic data, not descriptions
+     of them. When the issue changes existing screens, let the user compare them
+     with the current ones.
+   - Say which existing rules or specs an option would change.
+3. Look at the page in desktop and phone width, and fix what looks broken.
+   playwright-cli does not open `file:` URLs, so serve the page's folder while
+   you look, on a free port, and stop the server afterwards:
+
+   ```bash
+   python3 -m http.server {port} --bind 127.0.0.1 -d {folder of the page}
+   ```
+
+Put what the user has to choose in `needs_user`.
+
 ## Result
 
 End with a reply that is only a JSON object, with its text in Japanese. A script
