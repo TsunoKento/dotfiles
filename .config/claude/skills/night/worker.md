@@ -36,6 +36,8 @@ ask, confirm or wait.
    first: meet the criteria one by one, with a commit for each.
 3. `/review {N}`. A `/code-review` report of `(none)` or `[]` means that it found
    nothing, not that it failed.
+   If it ends with a criterion still `fail`, commit the work worth keeping and
+   stop with status `failed`. Put `unverifiable` criteria in `unchecked`.
 4. `/commit`, if the review left changes. Commit without asking.
 5. `/pr {N}`. Put the entries of `decisions` in the PR's Notes.
 

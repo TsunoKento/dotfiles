@@ -97,16 +97,54 @@ Pass on its report, including what it did not check.
 
 ### 7. Verify 達成基準
 
-Re-read each checklist item from the issue body and confirm it is satisfied by
-the implemented code. If any item is missing, note it for the user.
+The session that wrote the code tends to pass its own work, so a separate
+subagent judges it and this session only fixes.
 
-For each verified item, check it off in the issue:
+#### Judge
+
+Start a new `general-purpose` subagent (not a fork, which would inherit this
+conversation) each round. Give it only:
+
+- the worktree path, the issue number and `{base}`
+- the 達成基準, copied verbatim from the issue
+- these rules:
+  - Read `git diff {base}`, untracked files (`git status --short`) and any
+    surrounding code needed. Run the tests that cover each criterion.
+  - Do not edit files, commit, or change the issue.
+  - Judge only the listed criteria. Put anything else under "Other notes";
+    it does not affect the verdict.
+  - For each criterion return `pass`, `fail` or `unverifiable`, with evidence:
+    a file and line, or a test and its result. For `fail`, say what is missing.
+
+Do not tell it how the code was implemented, what earlier rounds found, or
+that you believe a criterion is met.
+
+#### Loop
+
+1. If any criterion is `fail`, fix only those, following the TDD cycle of
+   `/implement`. Never weaken a test or reword a criterion to get a pass.
+2. Run the full test suite, then judge all criteria again with a new subagent,
+   since a fix can break one that passed.
+3. Stop when one of these holds:
+   - No criterion is `fail`.
+   - The same criterion fails for the same reason twice in a row.
+   - Five judgements have been made.
+
+If you think a `fail` is wrong, do not overrule it: stop and show the user both
+views. `unverifiable` does not trigger a fix; report it to the user.
+
+#### Report
+
+Check off only the `pass` items in the issue, keeping the rest of its body
+unchanged:
 
 ```bash
 gh issue edit {number} --body "..."
 ```
 
-Show a summary of verified items before proceeding.
+Show the number of judgements, why the loop stopped, the final verdict and
+evidence for each criterion, and what each round fixed. If any `fail` remains,
+say so first, and do not suggest `/pr` in step 8.
 
 ### 8. Show the diff for review
 
