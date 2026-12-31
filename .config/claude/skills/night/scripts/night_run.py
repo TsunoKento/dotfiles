@@ -17,7 +17,7 @@ import report
 
 SCRIPTS = Path(__file__).resolve().parent
 WORKER_RULES = SCRIPTS.parent / "worker.md"
-MODES = ("night-ok", "night-draft")
+MODES = ("night-ok", "night-draft", "night-idea")
 MIN_START_SECONDS = 10 * 60
 MAX_CONSECUTIVE_FAILURES = 2
 KILL_GRACE_SECONDS = 20
@@ -55,7 +55,8 @@ def select_issues(repo, only):
             issues.pop(issue["number"], None)
             issues[issue["number"]] = {**issue, "mode": mode}
     prs = json.loads(run("gh", "pr", "list", "--state", "open", "--limit", "100",
-                         "--json", "number,headRefName", cwd=repo))
+                         "--json", "number,headRefName,isDraft,headRefOid",
+                         cwd=repo))
     branches = run("git", "for-each-ref", "--format=%(refname:short)",
                    "refs/heads", cwd=repo).splitlines()
 
@@ -66,7 +67,15 @@ def select_issues(repo, only):
         prefix = f"issue-{number}-"
         pr = next((p for p in prs if p["headRefName"].startswith(prefix)), None)
         branch = next((b for b in branches if b.startswith(prefix)), None)
-        if pr:
+        if pr and pr["isDraft"] and issue["mode"] == "night-ok":
+            problem = check_resumable(repo, number, pr)
+            if problem:
+                skipped.append((issue, problem))
+            else:
+                todo.append({**issue, "branch": pr["headRefName"]})
+        elif issue["mode"] == "night-idea" and find_proposal(repo, number):
+            skipped.append((issue, f"案がすでにある: {find_proposal(repo, number)}"))
+        elif pr:
             skipped.append((issue, f"PR #{pr['number']} がすでに開いている"))
         elif branch:
             skipped.append((issue, f"作業途中のブランチ {branch} がある"))
@@ -75,6 +84,28 @@ def select_issues(repo, only):
         else:
             todo.append(issue)
     return todo, skipped
+
+
+def project_dir(repo):
+    return Path.home() / ".claude" / "night" / repo.name
+
+
+def find_proposal(repo, number):
+    return next(project_dir(repo).glob(f"2*/issue-{number}/index.html"), None)
+
+
+def check_resumable(repo, number, pr):
+    """Return why the work on a draft PR cannot be continued, or None."""
+    worktree = worktree_path(repo, number)
+    if not worktree.exists():
+        return f"ドラフト PR #{pr['number']} の worktree {worktree} がない"
+    if run("git", "branch", "--show-current", cwd=worktree) != pr["headRefName"]:
+        return f"{worktree} が PR #{pr['number']} のブランチになっていない"
+    if run("git", "status", "--porcelain", cwd=worktree):
+        return f"{worktree} にコミットされていない変更がある"
+    if run("git", "rev-parse", "HEAD", cwd=worktree) != pr["headRefOid"]:
+        return f"手元のブランチが PR #{pr['number']} と一致しない"
+    return None
 
 
 def worktree_path(repo, number):
@@ -104,12 +135,14 @@ def assign_port(repo, worktree):
     (worktree / ".env").write_text(f"APP_PORT={port}\n")
 
 
-def prepare_worktree(repo, base, number):
-    worktree = worktree_path(repo, number)
-    branch = f"issue-{number}-night"
+def prepare_worktree(repo, base, issue):
+    worktree = worktree_path(repo, issue["number"])
     run("git", "fetch", "origin", base, cwd=repo)
     # /code-review compares with origin/HEAD, which not every clone has.
     run("git", "remote", "set-head", "origin", base, cwd=repo)
+    if "branch" in issue:
+        return worktree, issue["branch"]
+    branch = f"issue-{issue['number']}-night"
     # --no-track: with origin/main as upstream, a bare `git push` could target main.
     run("git", "worktree", "add", "--no-track", "-b", branch, str(worktree),
         f"origin/{base}", cwd=repo)
@@ -140,12 +173,14 @@ def session_env(branch, git_hooks):
     return env
 
 
-def claude_command(issue):
+def claude_command(issue, proposal):
     guard = {"type": "command", "command": f"python3 '{SCRIPTS / 'guard.py'}'",
              "timeout": 10, "onFailure": "block"}
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [guard]}]}}
     prompt = (f"issue #{issue['number']}「{issue['title']}」を、モード `{issue['mode']}` で"
               "進めてください。手順と判断の基準は Unattended session rules に従ってください。")
+    if proposal:
+        prompt += f"案のページは {proposal / 'index.html'} に作ってください。"
     return ["claude", "-p", prompt,
             "--append-system-prompt", WORKER_RULES.read_text(),
             "--permission-mode", "auto", "--permission-prompts", "none",
@@ -154,7 +189,8 @@ def claude_command(issue):
             "--strict-mcp-config",
             # Not --json-schema: subagents get it too, and the one that runs
             # /code-review then answers in that format and its report is lost.
-            "--output-format", "stream-json", "--verbose"]
+            "--output-format", "stream-json", "--verbose",
+            *(["--add-dir", str(proposal)] if proposal else [])]
 
 
 def stop_group(process):
@@ -170,10 +206,10 @@ def stop_group(process):
     process.wait()
 
 
-def run_session(issue, worktree, env, log, stop_at):
+def run_session(issue, proposal, worktree, env, log, stop_at):
     """Run one session. Return why it was cut short, or None if it ended by itself."""
     with open(log, "w") as out, open(log.with_suffix(".err"), "w") as err:
-        process = subprocess.Popen(claude_command(issue), cwd=worktree, env=env,
+        process = subprocess.Popen(claude_command(issue, proposal), cwd=worktree, env=env,
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=err,
                                    start_new_session=True)
         try:
@@ -228,10 +264,16 @@ def read_log(log):
     return outcome, session_id, limited
 
 
-def check_done(issue, worktree, branch, base):
+def check_done(issue, proposal, worktree, branch, base):
     """Return what contradicts a session's claim that it is done, or None."""
     if run("git", "status", "--porcelain", cwd=worktree):
         return "コミットされていない変更が残っている"
+    if proposal:
+        if not (proposal / "index.html").exists():
+            return "案のページがない"
+        if run("git", "rev-list", f"origin/{base}..HEAD", cwd=worktree):
+            return "案だけのモードなのにコミットがある"
+        return None
     pr = find_pr(worktree, branch)
     if not pr:
         return "PR がない"
@@ -265,7 +307,7 @@ def leftover_containers(worktree):
 def failed_entry(issue, reason):
     """Return the report entry of an issue whose session could not be run or read."""
     return {**issue, "status": "failed", "summary": reason, "minutes": 0, "pr": None,
-            "commits": [], "containers": [], "facts": [], **{key: [] for key in RESULT_LISTS}}
+            "proposal": None, "commits": [], "containers": [], "facts": [], **{key: [] for key in RESULT_LISTS}}
 
 
 def report_entry(issue, outcome, minutes, worktree, branch, base, session_id, log):
@@ -284,21 +326,33 @@ def report_entry(issue, outcome, minutes, worktree, branch, base, session_id, lo
 def work_on(issue, repo, base, run_dir, git_hooks, stop_at):
     """Work on one issue. Return (report entry, whether the limit is used up)."""
     started = time.time()
-    worktree, branch = prepare_worktree(repo, base, issue["number"])
+    worktree, branch = prepare_worktree(repo, base, issue)
     log = run_dir / f"issue-{issue['number']}.jsonl"
-    cut_short = run_session(issue, worktree, session_env(branch, git_hooks), log, stop_at)
+    proposal = None
+    if issue["mode"] == "night-idea":
+        proposal = run_dir / f"issue-{issue['number']}"
+        proposal.mkdir()
+    cut_short = run_session(issue, proposal, worktree, session_env(branch, git_hooks), log, stop_at)
     outcome, session_id, limited = read_log(log)
     if cut_short:
         outcome = {"status": cut_short, "summary": "作業の途中で止めた。"}
         limited = False
     elif outcome["status"] == "done":
-        problem = check_done(issue, worktree, branch, base)
+        problem = check_done(issue, proposal, worktree, branch, base)
         if problem:
             outcome = {**outcome, "status": "failed",
                        "summary": f"完了と報告されたが、{problem}。\n\n{outcome['summary']}"}
     minutes = round((time.time() - started) / 60)
-    return report_entry(
-        issue, outcome, minutes, worktree, branch, base, session_id, log), limited
+    entry = report_entry(issue, outcome, minutes, worktree, branch, base, session_id, log)
+    if proposal and (proposal / "index.html").exists():
+        # Relative, so that the link works wherever the run's directory is opened from.
+        entry["proposal"] = f"{proposal.name}/index.html"
+    if proposal and entry["status"] == "done":
+        # Nothing was committed here, and a leftover branch would block later nights.
+        run("git", "worktree", "remove", str(worktree), cwd=repo)
+        run("git", "branch", "-D", branch, cwd=repo)
+        entry["facts"] = [("モード", f"`{issue['mode']}`"), ("ログ", f"`{log}`")]
+    return entry, limited
 
 
 def run_all(issues, repo, base, run_dir, end, issue_seconds, add_entry):
@@ -348,7 +402,8 @@ def main():
 
     print(f"終了時刻: {end:%m/%d %H:%M}")
     for issue in issues:
-        print(f"対象: #{issue['number']} {issue['title']} ({issue['mode']})")
+        resumed = f"、{issue['branch']} の続き" if "branch" in issue else ""
+        print(f"対象: #{issue['number']} {issue['title']} ({issue['mode']}{resumed})")
     for issue, reason in skipped:
         print(f"対象外: #{issue['number']} {issue['title']}（{reason}）")
     if args.dry_run or not issues:
@@ -356,17 +411,17 @@ def main():
             print("対象の issue がありません")
         return 0
 
-    project_dir = Path.home() / ".claude" / "night" / repo.name
-    project_dir.mkdir(parents=True, exist_ok=True)
-    lock = open(project_dir / "lock", "w")
+    reports = project_dir(repo)
+    reports.mkdir(parents=True, exist_ok=True)
+    lock = open(reports / "lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         sys.exit("別の夜間実行が動いています")
 
-    run_dir = project_dir / f"{start:%Y-%m-%d-%H%M%S}"
+    run_dir = reports / f"{start:%Y-%m-%d-%H%M%S}"
     run_dir.mkdir()
-    latest = project_dir / "latest"
+    latest = reports / "latest"
     latest.unlink(missing_ok=True)
     latest.symlink_to(run_dir.name)
     page = run_dir / "report.html"

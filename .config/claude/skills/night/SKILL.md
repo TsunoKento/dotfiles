@@ -20,8 +20,9 @@ still leaves a report when the usage limit is reached.
 
 | Label | How far it goes |
 |---|---|
-| `night-ok` | Implements, reviews and opens a PR. The label means the user has approved the spec as the issue states it |
+| `night-ok` | Implements, reviews and opens a PR. The label means the user has approved the spec as the issue, or its draft PR, states it |
 | `night-draft` | Writes only the docs change and opens a draft PR, for the spec check in the morning |
+| `night-idea` | Makes an HTML page of proposals, linked from the report. Changes nothing in the repository or on GitHub |
 
 The script passes [worker.md](worker.md) to every session as its rules. Change
 that file, not this one, when a report shows that the sessions should decide or
@@ -36,8 +37,10 @@ stop differently.
      a comparison with the code can tell whether they are met.
    - `night-draft`: what to build is clear, but how it should behave is not
      written down yet.
-   - No label: it depends on taste or on a large decision, or it needs another
-     unmerged PR first.
+   - `night-idea`: the user has to choose by looking, such as names or a new
+     design. What the page should show has to be in the issue.
+   - No label: it needs a large decision that a page of proposals would not help
+     with, or another unmerged PR first.
 2. Add labels only after the user agrees: a label is their approval to work
    without them. Create a missing label with `gh label create`.
 3. Show what would run:
@@ -71,10 +74,16 @@ the page does not follow, and tell the user, in this order:
 3. What did not finish, and why
 4. Why the run ended
 
-For a `night-draft` PR, once the user approves the docs, continue in its worktree
-with `/implement`, as in the daytime workflow.
+For a draft PR, once the user approves the docs, either continue in its worktree
+with `/implement`, or replace the issue's `night-draft` label with `night-ok`: the
+next night then implements it in the same branch and PR. The worktree has to be
+clean and match the PR.
 
-An issue that already has a branch, a worktree or an open PR is skipped on later
-nights, so that a second session does not build on half-finished work.
+A `night-idea` issue is done once. To get new proposals, delete its
+`issue-{N}` folder under the reports.
+
+Otherwise, an issue that already has a branch, a worktree or an open PR is
+skipped on later nights, so that a second session does not build on
+half-finished work.
 For unfinished work, either continue it in its worktree with `/implement`, or
 remove the worktree and branch, after the user agrees, so that it starts afresh.
